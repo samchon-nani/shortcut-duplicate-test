@@ -40,3 +40,29 @@ export type CardActivity = {
   message: string;
   created_at: string;
 };
+
+export type Role = "user" | "admin";
+
+export type Profile = {
+  id: string;
+  email: string;
+  role: Role;
+  created_at: string;
+};
+
+export type BoardMember = {
+  board_id: string;
+  user_id: string;
+  created_at: string;
+};
+
+export type RequestStatus = "pending" | "approved" | "denied";
+
+export type AccessRequest = {
+  id: string;
+  board_id: string;
+  requester_id: string;
+  status: RequestStatus;
+  created_at: string;
+  responded_at: string | null;
+};

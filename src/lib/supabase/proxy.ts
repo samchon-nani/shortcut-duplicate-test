@@ -27,15 +27,22 @@ export async function updateSession(request: NextRequest) {
     data: { user },
   } = await supabase.auth.getUser();
 
-  const isAuthRoute = request.nextUrl.pathname.startsWith("/login");
+  const isLoginRoute = request.nextUrl.pathname.startsWith("/login");
+  // /auth covers the invite-link landing page: the very first request
+  // arrives with no session cookie yet (the token lives in the URL and is
+  // only processed client-side after the page loads), so it must be
+  // reachable while signed out. Unlike /login, a signed-in user shouldn't
+  // be bounced away from it either — they may still be mid-flow setting
+  // their password.
+  const isAuthCallbackRoute = request.nextUrl.pathname.startsWith("/auth");
 
-  if (!user && !isAuthRoute) {
+  if (!user && !isLoginRoute && !isAuthCallbackRoute) {
     const url = request.nextUrl.clone();
     url.pathname = "/login";
     return NextResponse.redirect(url);
   }
 
-  if (user && isAuthRoute) {
+  if (user && isLoginRoute) {
     const url = request.nextUrl.clone();
     url.pathname = "/";
     return NextResponse.redirect(url);
