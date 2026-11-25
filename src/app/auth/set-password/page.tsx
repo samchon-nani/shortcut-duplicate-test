@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { Button } from "@/components/ui/button";
@@ -10,6 +10,8 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 
 export default function SetPasswordPage() {
   const router = useRouter();
+  // Kept from the first look: React can run the effect twice, after the address is cleaned.
+  const linkHash = useRef<string | null>(null);
   const [checking, setChecking] = useState(true);
   const [hasSession, setHasSession] = useState(false);
   const [password, setPassword] = useState("");
@@ -17,11 +19,43 @@ export default function SetPasswordPage() {
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
-    const supabase = createClient();
-    supabase.auth.getUser().then(({ data: { user } }) => {
-      setHasSession(!!user);
+    async function checkLink() {
+      // Invite emails put the session in the part of the address after "#".
+      // Read it before createClient(), whose PKCE setup rejects that format.
+      linkHash.current ??= window.location.hash;
+      const hash = new URLSearchParams(linkHash.current.slice(1));
+      const accessToken = hash.get("access_token");
+      const refreshToken = hash.get("refresh_token");
+      const linkFailed = hash.has("error") || hash.has("error_code");
+
+      // Take the tokens out of the address bar and browser history.
+      if (window.location.hash) {
+        window.history.replaceState(null, "", window.location.pathname + window.location.search);
+      }
+
+      // A failed link must never fall back to whoever is already signed in.
+      if (linkFailed) {
+        setChecking(false);
+        return;
+      }
+
+      const supabase = createClient();
+      if (accessToken && refreshToken) {
+        const { error } = await supabase.auth.setSession({
+          access_token: accessToken,
+          refresh_token: refreshToken,
+        });
+        setHasSession(!error);
+      } else {
+        const {
+          data: { user },
+        } = await supabase.auth.getUser();
+        setHasSession(!!user);
+      }
       setChecking(false);
-    });
+    }
+
+    void checkLink();
   }, []);
 
   async function handleSubmit(e: React.FormEvent) {

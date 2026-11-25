@@ -23,6 +23,7 @@ export default async function HomePage() {
   const { data: memberships } = await supabase
     .from("board_members")
     .select("board_id")
+    .eq("user_id", profile?.id ?? "")
     .returns<{ board_id: string }[]>();
   const memberBoardIds = new Set((memberships ?? []).map((m) => m.board_id));
 

@@ -149,17 +149,30 @@ function CardDetailForm({
 
     if (error || !data) {
       toast.error(error?.message ?? "Failed to save card");
-      return;
+      return false;
     }
     onCardSaved(data);
     if (fields.status || fields.title) {
       void refreshActivity();
     }
+    return true;
   }
 
-  function handleStatusChange(next: CardStatus) {
+  async function handleStatusChange(next: CardStatus) {
+    if (next === status) return;
+    const previous = status;
     setStatus(next);
-    void saveFields({ status: next });
+    if (!(await saveFields({ status: next }))) setStatus(previous);
+  }
+
+  function handleTitleBlur() {
+    const trimmed = title.trim();
+    if (!trimmed) {
+      setTitle(card.title);
+      toast.error("A card needs a title.");
+      return;
+    }
+    if (trimmed !== card.title) void saveFields({ title: trimmed });
   }
 
   async function handleAddEntry(e: React.FormEvent) {
@@ -205,13 +218,17 @@ function CardDetailForm({
           id="card-title"
           value={title}
           onChange={(e) => setTitle(e.target.value)}
-          onBlur={() => title.trim() !== card.title && saveFields({ title: title.trim() })}
+          onBlur={handleTitleBlur}
         />
       </div>
 
       <div className="flex flex-col gap-2">
         <Label>Status</Label>
-        <Select value={status} onValueChange={(v) => handleStatusChange(v as CardStatus)}>
+        <Select
+          items={CARD_STATUSES.map((s) => ({ value: s.key, label: s.label }))}
+          value={status}
+          onValueChange={(v) => handleStatusChange(v as CardStatus)}
+        >
           <SelectTrigger className="w-full">
             <SelectValue />
           </SelectTrigger>

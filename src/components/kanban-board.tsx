@@ -4,7 +4,9 @@ import { useState } from "react";
 import {
   DndContext,
   DragOverlay,
-  PointerSensor,
+  KeyboardSensor,
+  MouseSensor,
+  TouchSensor,
   closestCorners,
   useDroppable,
   useSensor,
@@ -14,6 +16,7 @@ import {
 } from "@dnd-kit/core";
 import {
   SortableContext,
+  sortableKeyboardCoordinates,
   useSortable,
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
@@ -48,7 +51,14 @@ export function KanbanBoard({
   const [selectedCard, setSelectedCard] = useState<CardType | null>(null);
 
   const sensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 5 } })
+    useSensor(MouseSensor, { activationConstraint: { distance: 5 } }),
+    // A short hold starts a drag on touch screens, so swiping still scrolls.
+    useSensor(TouchSensor, { activationConstraint: { delay: 200, tolerance: 8 } }),
+    // Space picks a card up; Enter is left free to open it.
+    useSensor(KeyboardSensor, {
+      coordinateGetter: sortableKeyboardCoordinates,
+      keyboardCodes: { start: ["Space"], cancel: ["Escape"], end: ["Space", "Enter"] },
+    })
   );
 
   function findColumnOf(id: string): CardStatus | undefined {
@@ -79,47 +89,38 @@ export function KanbanBoard({
     if (!destStatus) return;
     if (sourceStatus === destStatus && activeId === overId) return;
 
-    setColumns((prev) => {
-      const next: Columns = {
-        icebox: [...prev.icebox],
-        backlog: [...prev.backlog],
-        in_progress: [...prev.in_progress],
-        done: [...prev.done],
-      };
+    const sourceIndex = columns[sourceStatus].findIndex((c) => c.id === activeId);
+    const overIndex = columns[destStatus].findIndex((c) => c.id === overId);
+    const originalCard = columns[sourceStatus][sourceIndex];
+    const destCards = columns[destStatus].filter((c) => c.id !== activeId);
 
-      const sourceIndex = next[sourceStatus].findIndex((c) => c.id === activeId);
-      const [movedCard] = next[sourceStatus].splice(sourceIndex, 1);
+    // overIndex is counted with the dragged card still in place, so dragging
+    // down a column lands after the card it was dropped on.
+    const destIndex = isOverColumn || overIndex < 0 ? destCards.length : overIndex;
+    const before = destCards[destIndex - 1];
+    const after = destCards[destIndex];
 
-      let destIndex = isOverColumn
-        ? next[destStatus].length
-        : next[destStatus].findIndex((c) => c.id === overId);
-      if (destIndex < 0) destIndex = next[destStatus].length;
+    let position: number;
+    if (!before && !after) position = 1000;
+    else if (!before) position = after.position - 1;
+    else if (!after) position = before.position + 1;
+    else position = (before.position + after.position) / 2;
 
-      const before = destIndex > 0 ? next[destStatus][destIndex - 1] : undefined;
-      const after = next[destStatus][destIndex];
-
-      let position: number;
-      if (!before && !after) position = 1000;
-      else if (!before) position = after.position - 1;
-      else if (!after) position = before.position + 1;
-      else position = (before.position + after.position) / 2;
-
-      const updatedCard: CardType = { ...movedCard, status: destStatus, position };
-      next[destStatus].splice(destIndex, 0, updatedCard);
-
-      void persistCardPosition(updatedCard);
-
-      return next;
-    });
+    const updatedCard: CardType = { ...originalCard, status: destStatus, position };
+    replaceCardEverywhere(updatedCard);
+    void persistCardPosition(updatedCard, originalCard);
   }
 
-  async function persistCardPosition(card: CardType) {
+  async function persistCardPosition(card: CardType, original: CardType) {
     const supabase = createClient();
     const { error } = await supabase
       .from("cards")
       .update({ status: card.status, position: card.position })
       .eq("id", card.id);
-    if (error) toast.error(error.message);
+    if (error) {
+      toast.error(error.message);
+      replaceCardEverywhere(original);
+    }
   }
 
   function handleCardCreated(card: CardType) {
@@ -141,6 +142,12 @@ export function KanbanBoard({
     });
   }
 
+  function handleCardSaved(updated: CardType) {
+    replaceCardEverywhere(updated);
+    // Keep the open dialog in step, so later edits compare with the saved card.
+    setSelectedCard((open) => (open?.id === updated.id ? updated : open));
+  }
+
   function handleCardDeleted(cardId: string) {
     setColumns((prev) => ({
       icebox: prev.icebox.filter((c) => c.id !== cardId),
@@ -154,9 +161,11 @@ export function KanbanBoard({
   return (
     <>
       <DndContext
+        id="kanban-board"
         sensors={sensors}
         collisionDetection={closestCorners}
         onDragStart={handleDragStart}
+        onDragCancel={() => setActiveCard(null)}
         onDragEnd={handleDragEnd}
       >
         <div className="grid flex-1 grid-cols-1 gap-4 p-6 sm:grid-cols-2 lg:grid-cols-4">
@@ -178,7 +187,7 @@ export function KanbanBoard({
       <CardDetailDialog
         card={selectedCard}
         onOpenChange={(open) => !open && setSelectedCard(null)}
-        onCardSaved={replaceCardEverywhere}
+        onCardSaved={handleCardSaved}
         onCardDeleted={handleCardDeleted}
       />
     </>
@@ -232,7 +241,17 @@ function SortableCardItem({ card, onClick }: { card: CardType; onClick: () => vo
   };
 
   return (
-    <div ref={setNodeRef} style={style} {...attributes} {...listeners} onClick={onClick}>
+    <div
+      ref={setNodeRef}
+      style={style}
+      {...attributes}
+      {...listeners}
+      onClick={onClick}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" && !isDragging) onClick();
+        listeners?.onKeyDown?.(e);
+      }}
+    >
       <CardPreview card={card} />
     </div>
   );

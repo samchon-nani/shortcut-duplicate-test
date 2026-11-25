@@ -27,6 +27,15 @@ export async function updateSession(request: NextRequest) {
     data: { user },
   } = await supabase.auth.getUser();
 
+  // Redirects must carry any session cookies Supabase just refreshed or cleared.
+  function redirectTo(pathname: string) {
+    const url = request.nextUrl.clone();
+    url.pathname = pathname;
+    const response = NextResponse.redirect(url);
+    supabaseResponse.cookies.getAll().forEach((cookie) => response.cookies.set(cookie));
+    return response;
+  }
+
   const isLoginRoute = request.nextUrl.pathname.startsWith("/login");
   // /auth covers the invite-link landing page: the very first request
   // arrives with no session cookie yet (the token lives in the URL and is
@@ -37,15 +46,11 @@ export async function updateSession(request: NextRequest) {
   const isAuthCallbackRoute = request.nextUrl.pathname.startsWith("/auth");
 
   if (!user && !isLoginRoute && !isAuthCallbackRoute) {
-    const url = request.nextUrl.clone();
-    url.pathname = "/login";
-    return NextResponse.redirect(url);
+    return redirectTo("/login");
   }
 
   if (user && isLoginRoute) {
-    const url = request.nextUrl.clone();
-    url.pathname = "/";
-    return NextResponse.redirect(url);
+    return redirectTo("/");
   }
 
   return supabaseResponse;

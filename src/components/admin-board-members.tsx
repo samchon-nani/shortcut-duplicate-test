@@ -95,7 +95,11 @@ export function AdminBoardMembers({
 
         {candidates.length > 0 && (
           <div className="flex gap-2">
-            <Select value={selected} onValueChange={(v) => setSelected(v ?? "")}>
+            <Select
+              items={candidates.map((u) => ({ value: u.id, label: u.email }))}
+              value={selected || null}
+              onValueChange={(v) => setSelected(v ?? "")}
+            >
               <SelectTrigger size="sm" className="w-full">
                 <SelectValue placeholder="Add a user…" />
               </SelectTrigger>
