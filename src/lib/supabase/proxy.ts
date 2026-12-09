@@ -1,5 +1,6 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
+import { supabaseCookieOptions } from "@/lib/supabase/cookie-options";
 
 export async function updateSession(request: NextRequest) {
   let supabaseResponse = NextResponse.next({ request });
@@ -8,6 +9,7 @@ export async function updateSession(request: NextRequest) {
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
     {
+      cookieOptions: supabaseCookieOptions(process.env.NODE_ENV),
       cookies: {
         getAll() {
           return request.cookies.getAll();
@@ -44,8 +46,12 @@ export async function updateSession(request: NextRequest) {
   // be bounced away from it either — they may still be mid-flow setting
   // their password.
   const isAuthCallbackRoute = request.nextUrl.pathname.startsWith("/auth");
+  // /demo signs visitors in as guests, so it must be reachable signed out.
+  const isDemoRoute = request.nextUrl.pathname.startsWith("/demo");
+  // The cleanup job checks its own secret and has no login.
+  const isCronRoute = request.nextUrl.pathname.startsWith("/api/cron/");
 
-  if (!user && !isLoginRoute && !isAuthCallbackRoute) {
+  if (!user && !isLoginRoute && !isAuthCallbackRoute && !isDemoRoute && !isCronRoute) {
     return redirectTo("/login");
   }
 

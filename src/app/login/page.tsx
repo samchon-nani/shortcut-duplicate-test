@@ -69,6 +69,12 @@ export default function LoginPage() {
               {loading ? "Signing in…" : "Sign in"}
             </Button>
           </form>
+          <p className="mt-4 text-center text-sm text-muted-foreground">
+            Just looking?{" "}
+            <a href="/demo" className="font-medium text-foreground underline underline-offset-4">
+              Try the demo
+            </a>
+          </p>
         </CardContent>
       </Card>
     </div>

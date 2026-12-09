@@ -47,6 +47,8 @@ export type Profile = {
   id: string;
   email: string;
   role: Role;
+  /** Guest demo account (migration 0004). Only loaded where needed. */
+  is_guest?: boolean;
   created_at: string;
 };
 

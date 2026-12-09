@@ -18,7 +18,8 @@ export default async function AdminPage() {
   if (profile.role !== "admin") redirect("/");
 
   const [{ data: profiles }, { data: boards }, { data: memberRows }] = await Promise.all([
-    supabase.from("profiles").select("*").order("email").returns<Profile[]>(),
+    // Guests (demo visitors) are left out of the Admin page.
+    supabase.from("profiles").select("*").eq("is_guest", false).order("email").returns<Profile[]>(),
     supabase.from("boards").select("*").order("name").returns<Board[]>(),
     supabase
       .from("board_members")
